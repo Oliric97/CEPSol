@@ -88,7 +88,7 @@ function atualizar() {
   const abas = [['painel', 'Painel'], ['estoque', 'Estoque'], ['producao', 'Produção'], ['vendas', 'Vendas'], ['pedidos', 'Pedidos']].filter(a => !(lite() && a[0] === 'producao'));
   $('abas').hidden = false;
   por($('abas'), h`${abas.map(([k, n]) => h`<a href="#/${k}" ${r === k || pai === k ? h`aria-current="page"` : ''}>${ic(k)}<span>${n}</span></a>`)}`);
-  document.title = `${titulo || g.nome} · ProdSol`;
+  document.title = `${titulo || g.nome} · CEPSol`;
   if (r !== 'importar') leitura = null;
   fn($('tela'));
   if (r !== telaAnterior) { telaAnterior = r; scrollTo(0, 0); $('tela').focus({ preventScroll: true }); }
@@ -98,11 +98,11 @@ addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]')
 document.addEventListener('visibilitychange', () => { if (!document.hidden && g && calc && calc.hoje !== R.hojeISO() && !document.querySelector('dialog[open]')) atualizar(); });
 
 // ---------- entrada ----------
-const topoSimples = (t, s) => { por($('topo'), h`<div><h1>${t}</h1><p>${s}</p></div>`); $('abas').hidden = true; document.title = 'ProdSol'; };
+const topoSimples = (t, s) => { por($('topo'), h`<div><h1>${t}</h1><p>${s}</p></div>`); $('abas').hidden = true; document.title = 'CEPSol'; };
 function telaEntrada() {
   calc = null; telaAnterior = '';
   if (!grupos.length) return telaCriar();
-  topoSimples('ProdSol', 'Produção e estoque');
+  topoSimples('CEPSol', 'Produção e estoque');
   const op = grupos.map(x => [x.id, x.nome]);
   por($('tela'), h`<div class="card"><h2>Entrar</h2><div class="fx"></div></div><div class="bots">
     <button class="bt sec" data-a="criar">Cadastrar outro empreendimento</button><button class="lk" data-a="esqueci">Esqueci a senha</button></div>`);
@@ -127,7 +127,7 @@ function entrar(x) {
 const camposSenha = [{ n: 'senha', r: 'Crie uma senha', t: 'senha', auto: 'new-password', ajuda: 'Pelo menos 4 letras ou números. Anote em lugar seguro.' }, { n: 'senha2', r: 'Repita a senha', t: 'senha', auto: 'new-password' }];
 const senhaRuim = v => (v.senha.length < 4 ? 'A senha precisa ter pelo menos 4 letras ou números.' : v.senha !== v.senha2 ? 'As duas senhas estão diferentes.' : '');
 function telaCriar() {
-  topoSimples('ProdSol', 'Produção e estoque');
+  topoSimples('CEPSol', 'Produção e estoque');
   por($('tela'), h`<div class="card"><h2>Cadastrar empreendimento</h2><p class="mut">Os dados ficam guardados só neste aparelho.</p><div class="fx"></div></div>
     <div class="bots"><button class="bt sec" data-a="restaurarNovo">Já tenho um arquivo de backup</button>${grupos.length ? h`<button class="lk" data-a="entrada">Voltar</button>` : ''}</div>`);
   formulario($('tela').querySelector('.fx'), {
@@ -506,7 +506,7 @@ async function trocarModo() {
 
 function telaImportar(el) {
   const L = leitura, tem = g.itens.length || g.movimentos.length || g.vendas.length || g.pedidos.length;
-  if (!L) return por(el, h`<div class="card"><p>Escolha a planilha do ProdSol (arquivo .xlsx), Lite ou Completa. O app confere tudo antes de mudar qualquer coisa.</p><button class="bt" data-a="lerPlanilha">${ic('importar')}Escolher planilha</button></div>`);
+  if (!L) return por(el, h`<div class="card"><p>Escolha a planilha do CEPSol (arquivo .xlsx), Lite ou Completa. O app confere tudo antes de mudar qualquer coisa.</p><button class="bt" data-a="lerPlanilha">${ic('importar')}Escolher planilha</button></div>`);
   if (L.falha) return por(el, h`<div class="alerta ruim" role="alert"><p><b>Nada foi importado.</b></p><p>${L.falha}</p></div><button class="bt" data-a="lerPlanilha">Escolher outra planilha</button>`);
   const d = L.dados;
   if (L.erros.length) return por(el, h`<div class="alerta ruim" role="alert"><p><b>Nada foi importado.</b></p><p>${plural(L.erros.length, 'problema encontrado', 'problemas encontrados')}. Corrija na planilha, salve e tente de novo.</p></div>
@@ -623,7 +623,7 @@ const ACOES = {
       async salvar(v) { if (v.fim < v.ini) return 'A data final vem antes da inicial.'; periodo = v; atualizar(); } });
   },
   backup, restaurar, trocarModo, novaLista, apagarGrupo, lerPlanilha: abrirPlanilha,
-  excel: () => gerar(async () => exportarPlanilha(g, calc, periodo, lite() ? null : await (await fetch('modelos/completo.xlsx')).arrayBuffer()), nomeArq(lite() ? 'ProdSol Lite' : 'ProdSol', 'xlsx')),
+  excel: () => gerar(async () => exportarPlanilha(g, calc, periodo, await (await fetch(lite() ? 'modelos/lite.xlsx' : 'modelos/completo.xlsx')).arrayBuffer()), nomeArq(lite() ? 'CEPSol Lite' : 'CEPSol', 'xlsx')),
   pdf: () => gerar(async () => relatorioPdf(g, calc, periodo), nomeArq('Relatório', 'pdf')),
   csv: () => gerar(async () => csvCanais(g, periodo), nomeArq('Vendas por canal', 'csv')),
   trocarSenha() {
@@ -649,7 +649,7 @@ try {
   telaEntrada();
 } catch (e) {
   console.error(e);
-  topoSimples('ProdSol', 'Produção e estoque');
+  topoSimples('CEPSol', 'Produção e estoque');
   por($('tela'), h`<div class="alerta ruim"><p><b>O app não conseguiu guardar dados neste navegador.</b></p><p>Feche a navegação anônima ou abra no Chrome (Android) ou no Safari (iPhone).</p></div>`);
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn('Sem modo offline:', e.message));

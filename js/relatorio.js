@@ -61,7 +61,7 @@ export function relatorioPdf(g, calc, periodo) {
   const br = d => (d ? d.split('-').reverse().join('/') : '');
   const num = n => (n === null || n === undefined ? '' : n.toLocaleString('pt-BR', { maximumFractionDigits: 3 }));
   const rs = n => 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const p = new Pdf(`ProdSol - Cesol Sertão São Francisco / Adesba - gerado em ${br(calc.hoje)}`);
+  const p = new Pdf(`CEPSol - Cesol Sertão São Francisco / Adesba - gerado em ${br(calc.hoje)}`);
   p.retangulo(0, 772, 595, 70, '0.753 0.224 0.169');
   p.texto(g.nome, 45, { tam: 18, negrito: true, cor: '1 1 1', y: 808, max: 505 });
   p.texto(`Relatório de ${br(periodo.ini)} a ${br(periodo.fim)}`, 45, { tam: 11, cor: '1 1 1', y: 788 });

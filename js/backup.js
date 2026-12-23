@@ -3,7 +3,7 @@ import { novoGrupo, novoId, dataValida, listasPadrao } from './regras.js';
 
 export function gerarBackup(g, agora = new Date().toISOString()) {
   const { senha, ...grupo } = g;
-  return JSON.stringify({ app: 'ProdSol', versao: 1, geradoEm: agora, grupo });
+  return JSON.stringify({ app: 'CEPSol', versao: 1, geradoEm: agora, grupo });
 }
 
 const T = v => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
@@ -24,8 +24,8 @@ const FORMAS = {
 // Confere cada campo: um arquivo estragado não pode entrar pela metade.
 export function lerBackup(texto) {
   let j;
-  try { j = JSON.parse(texto.replace(/^\ufeff/, '')); } catch { throw new Error('Este arquivo não é um backup do ProdSol. Escolha o arquivo que começa com "Backup".'); }
-  if (j?.app !== 'ProdSol' || !j.grupo) throw new Error('Este arquivo não é um backup do ProdSol. Escolha o arquivo que começa com "Backup".');
+  try { j = JSON.parse(texto.replace(/^\ufeff/, '')); } catch { throw new Error('Este arquivo não é um backup do CEPSol. Escolha o arquivo que começa com "Backup".'); }
+  if (!['CEPSol', 'ProdSol'].includes(j?.app) || !j.grupo) throw new Error('Este arquivo não é um backup do CEPSol. Escolha o arquivo que começa com "Backup".');
   if (j.versao !== 1) throw new Error('Este backup foi feito em uma versão mais nova do app. Atualize o app e tente de novo.');
   try {
     const o = j.grupo, g = novoGrupo(T(o.nome).trim() || 'Sem nome', o.modo === 'lite' ? 'lite' : 'completo');

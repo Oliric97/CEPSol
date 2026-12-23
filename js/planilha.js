@@ -103,7 +103,7 @@ export async function lerPlanilha(buffer) {
     if (tem('ITENS')) return await lerCompleto(livro, tem);
     if (tem('Estoque')) {
       const v = (await livro.folha('Estoque')).valor('M3');
-      if (/^prodsol\s+lite\s+1([.,]0)?$/i.test(String(v ?? '').trim())) return await lerLite(livro, tem, String(v));
+      if (/^(prodsol|cepsol)\s+lite\s+1([.,]0)?$/i.test(String(v ?? '').trim())) return await lerLite(livro, tem, String(v));
       throw new ErroPlanilha(v ? `Esta planilha é de uma versão que o app não conhece («${v}»). Peça à técnica do Cesol o modelo atual.`
         : 'Não achei a versão do modelo nesta planilha (aba Estoque, célula M3). Peça à técnica do Cesol o modelo atual.');
     }
@@ -111,7 +111,7 @@ export async function lerPlanilha(buffer) {
     if (e instanceof ErroPlanilha) throw e;
     throw new ErroPlanilha('Esta planilha está com defeito e não abriu direito. Abra no Excel, salve de novo e tente outra vez.');
   }
-  throw new ErroPlanilha('Esta planilha não é um modelo do ProdSol. Peça à técnica do Cesol o arquivo certo.');
+  throw new ErroPlanilha('Esta planilha não é um modelo do CEPSol. Peça à técnica do Cesol o arquivo certo.');
 }
 
 // Confere nomes e listas. Troca "MEL " por "Mel" quando só muda maiúscula ou espaço, como o Excel faz.
@@ -251,7 +251,8 @@ function fechar(r) {
 
 // ---------- exportar ----------
 export async function exportarPlanilha(g, calc, periodo, modelo) {
-  return g.modo === 'lite' ? exportarLite(g, calc) : exportarCompleto(g, calc, periodo, modelo);
+  if (g.modo === 'lite') return exportarLite(g, calc, modelo);
+  return exportarCompleto(g, calc, periodo, modelo);
 }
 
 const ABAS = { itens: 'ITENS', receitas: 'RECEITAS', movimentos: 'MOVIMENTOS', producao: 'PRODUCAO', vendas: 'VENDAS', pedidos: 'PEDIDOS' };
@@ -337,26 +338,67 @@ async function exportarCompleto(g, calc, periodo, modelo) {
 }
 export const textoVence = d => (d < 0 ? `VENCIDO há ${-d} d` : d === 0 ? 'Vence hoje' : `Vence em ${d} d`);
 
-// Lite: planilha criada do zero, com as células que o modelo exige (Estoque!B3 e Estoque!M3).
-async function exportarLite(g, calc) {
+const categoriaPlanilha = c => (['Insumo', 'Embalagem', 'Rótulo'].includes(c) ? c : c === R.PRODUTO ? 'Produto' : 'Insumo');
+const CABE_LITE = { itens: 40, registro: 400, vendas: 500, pedidos: 200 };
+
+// Lite: preenche o modelo original, com logos e fórmulas.
+async function exportarLite(g, calc, modelo) {
+  const reg = registroLite(g);
+  // Passou do espaço do modelo: usa uma planilha simples, sem limite, que o app também importa.
+  if (calc.itens.length > CABE_LITE.itens || reg.length > CABE_LITE.registro || g.vendas.length > CABE_LITE.vendas || calc.pedidos.length > CABE_LITE.pedidos) return exportarLiteSimples(g, calc, reg);
+  const livro = await Livro.abrir(modelo), serial = d => (d ? R.isoParaSerial(d) : null);
+  const [E, V, P] = [await livro.folha('Estoque'), await livro.folha('Vendas'), await livro.folha('Pedidos')];
+  const linha = (f, l, valores) => { for (const [col, v] of Object.entries(valores)) f.por(col + l, v); };
+  const contas = (f, valores) => { for (const [ref, v] of Object.entries(valores)) f.calculado(ref, v); };
+  E.por('B3', g.nome);
+  contas(E, { A6: calc.itens.length, C6: calc.repor, F6: calc.emAtencao });
+  calc.itens.forEach((i, n) => {
+    const l = n + 9, entrou = reg.filter(r => norm(r.item) === norm(i.nome)), soma = c => R.arred(entrou.reduce((t, r) => t + (r[c] || 0), 0));
+    const vendido = R.arred(g.vendas.filter(v => norm(v.produto) === norm(i.nome)).reduce((t, v) => t + v.quantidade, 0));
+    linha(E, l, { A: i.nome, B: categoriaPlanilha(i.categoria), C: i.unidade, D: i.minimo });
+    contas(E, { ['E' + l]: soma('entrou'), ['F' + l]: soma('saiu'), ['G' + l]: vendido, ['H' + l]: i.saldo, ['I' + l]: i.status, ['J' + l]: i.acao });
+  });
+  reg.forEach((r, n) => linha(E, n + 9, { L: serial(r.data), M: r.item, N: r.entrou, O: r.saiu, P: r.obs }));
+
+  const mes = R.mesDe(calc.hoje), v = R.vendasNoPeriodo(g, mes.ini, mes.fim);
+  contas(V, { A6: v.total, C6: R.arred(g.vendas.reduce((t, x) => t + R.totalVenda(x), 0)), D6: calc.aReceber, K13: v.total });
+  R.CANAIS_LITE.forEach(([nome], n) => {
+    const valor = v.canais.find(c => c.canal === nome)?.valor || 0;
+    contas(V, { ['K' + (9 + n)]: valor, ['L' + (9 + n)]: v.total ? valor / v.total : 0 });
+  });
+  g.vendas.forEach((x, n) => {
+    linha(V, n + 9, { A: serial(x.data), B: R.canalLite(x.canal), C: x.produto, D: x.quantidade, E: x.valor, G: x.pagamento === R.FIADO ? 'Não' : 'Sim', H: x.obs });
+    contas(V, { ['F' + (n + 9)]: x.valor === null ? '' : R.totalVenda(x) });
+  });
+
+  contas(P, { A6: calc.atrasados, D6: calc.pedidos.filter(p => p.situacao === 'Entrega próxima').length, F6: calc.aEntregar, I6: R.arred(calc.pedidos.reduce((t, p) => t + (p.pago === 'Não' ? p.total || 0 : 0), 0)) });
+  calc.pedidos.forEach((p, n) => {
+    const l = n + 9, num = R.lerNumero(p.numero);
+    linha(P, l, { A: Number.isFinite(num) && String(num) === String(p.numero) ? num : p.numero, B: serial(p.data), C: p.cliente, D: p.produto, E: p.quantidade, F: p.valor, H: serial(p.entrega), I: p.pago, J: p.entregue });
+    contas(P, { ['G' + l]: p.total ?? '', ['K' + l]: p.situacao, ['L' + l]: p.estoque ?? '', ['M' + l]: p.cobre });
+  });
+  return livro.salvar();
+}
+
+async function exportarLiteSimples(g, calc, reg) {
   const T = v => ({ v }), C = v => ({ v, s: 1 }), E = v => ({ v, s: 2 }), D = d => ({ v: d ? R.isoParaSerial(d) : null, s: 3 });
   const M = v => ({ v, s: 4 }), X = (v, f, s = 5) => ({ v, f, s });
-  const reg = registroLite(g), n = Math.max(calc.itens.length, reg.length);
-  const est = [[{ v: 'ProdSol Lite: estoque', s: 6 }], [], [T('Empreendimento:'), E(g.nome), ...Array(9).fill(T(null)), T('Versão:'), T('ProdSol Lite 1.0')], [],
+  const n = Math.max(calc.itens.length, reg.length);
+  const est = [[{ v: 'CEPSol Lite: estoque', s: 6 }], [], [T('Empreendimento:'), E(g.nome), ...Array(9).fill(T(null)), T('Versão:'), T('ProdSol Lite 1.0')], [],
     ['Item', 'Categoria', 'Unidade', 'Estoque mínimo', 'Saldo', 'Status', 'Ação', null, 'Data', 'Item', 'Entrou', 'Saiu', 'Observação'].map(x => (x ? C(x) : T(null)))];
   for (let k = 0; k < n; k++) {
     const i = calc.itens[k], r = reg[k], l = k + 6;
     est.push([
-      ...(i ? [E(i.nome), E(R.categoriaLite(i.categoria)), E(i.unidade), E(i.minimo),
+      ...(i ? [E(i.nome), E(categoriaPlanilha(i.categoria)), E(i.unidade), E(i.minimo),
         X(i.saldo, `SUMIFS($K$6:$K$2000,$J$6:$J$2000,A${l})-SUMIFS($L$6:$L$2000,$J$6:$J$2000,A${l})-SUMIFS(Vendas!$D$4:$D$2000,Vendas!$C$4:$C$2000,A${l})`),
         X(i.status, `IF(D${l}="","SEM MÍNIMO",IF(E${l}<=D${l},"REPOR",IF(E${l}<=D${l}*1.5,"ATENÇÃO","OK")))`),
         X(i.acao, `IF(F${l}="REPOR",IF(B${l}="Produto","Produzir agora","Comprar agora"),IF(F${l}="ATENÇÃO","Programar reposição",""))`)] : Array(7).fill(T(null))),
       T(null), ...(r ? [D(r.data), E(r.item), E(r.entrou), E(r.saiu), E(r.obs)] : []),
     ]);
   }
-  const ven = [[{ v: 'ProdSol Lite: vendas', s: 6 }], [], ['Data', 'Canal', 'Produto', 'Quantidade', 'Valor unitário', 'Pagou?', 'Cliente ou observação', 'Total'].map(C),
+  const ven = [[{ v: 'CEPSol Lite: vendas', s: 6 }], [], ['Data', 'Canal', 'Produto', 'Quantidade', 'Valor unitário', 'Pagou?', 'Cliente ou observação', 'Total'].map(C),
     ...g.vendas.map((v, k) => [D(v.data), E(R.canalLite(v.canal)), E(v.produto), E(v.quantidade), M(v.valor), E(v.pagamento === R.FIADO ? 'Não' : 'Sim'), E(v.obs), X(R.totalVenda(v), `D${k + 4}*E${k + 4}`, 7)])];
-  const ped = [[{ v: 'ProdSol Lite: pedidos', s: 6 }], [], ['Nº', 'Data do pedido', 'Cliente', 'Produto', 'Quantidade', 'Valor unitário', 'Entrega prometida', 'Pago?', 'Entregue?', 'Situação', 'Estoque atual', 'Cobre o pedido?'].map(C),
+  const ped = [[{ v: 'CEPSol Lite: pedidos', s: 6 }], [], ['Nº', 'Data do pedido', 'Cliente', 'Produto', 'Quantidade', 'Valor unitário', 'Entrega prometida', 'Pago?', 'Entregue?', 'Situação', 'Estoque atual', 'Cobre o pedido?'].map(C),
     ...calc.pedidos.map(p => [E(p.numero), D(p.data), E(p.cliente), E(p.produto), E(p.quantidade), M(p.valor), D(p.entrega), E(p.pago), E(p.entregue), X(p.situacao), X(p.estoque), X(p.cobre)])];
   return montarLivro([['Estoque', est, [26, 14, 10, 12, 10, 14, 22, 3, 12, 26, 10, 10, 30]], ['Vendas', ven, [12, 30, 24, 12, 14, 10, 34, 14]], ['Pedidos', ped, [6, 14, 26, 24, 12, 14, 16, 10, 11, 18, 14, 16]]]);
 }

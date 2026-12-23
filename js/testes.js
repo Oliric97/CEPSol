@@ -10,6 +10,7 @@ const igual = (a, b, o = '') => { const x = JSON.stringify(a), y = JSON.stringif
 const falha = async (fn, parte) => { let e; try { await fn(); } catch (x) { e = x; } if (!e) throw new Error('devia dar erro'); if (!e.message.includes(parte)) throw new Error(`mensagem: ${e.message}`); };
 const HOJE = '2026-12-10', PER = { ini: '2026-12-01', fim: '2026-12-31' };
 const modelo = async () => (await fetch('modelos/completo.xlsx')).arrayBuffer();
+const modeloLite = async () => (await fetch('modelos/lite.xlsx')).arrayBuffer();
 const id = l => l.map(x => ({ id: R.novoId(), ...x }));
 
 export function casoMel() {
@@ -95,14 +96,26 @@ teste('Planilha completa: fórmulas continuam no arquivo', async () => {
   igual(await conta(b), await conta(await modelo()));
 });
 teste('Planilha Lite: exporta, importa e o saldo não muda', async () => {
-  const g = casoLite(), c = R.calcular(g, HOJE), r = await lerPlanilha(await (await exportarPlanilha(g, c, PER)).arrayBuffer());
+  const g = casoLite(), c = R.calcular(g, HOJE), r = await lerPlanilha(await (await exportarPlanilha(g, c, PER, await modeloLite())).arrayBuffer());
   igual([r.erros, r.modelo, r.nome], [[], 'lite', g.nome]);
   igual(R.calcular({ ...g, ...r.dados }, HOJE).itens.map(i => [i.nome, i.saldo, i.status]), c.itens.map(i => [i.nome, i.saldo, i.status]));
   igual(Object.values(R.acrescentarNovos(g, r.dados, true)).map(l => l.length), [0, 0, 0, 0, 0, 0]);
 });
 teste('Completo visto e exportado no Lite mantém o saldo', async () => {
-  const g = casoMel(); g.modo = 'lite'; const c = R.calcular(g, HOJE), r = await lerPlanilha(await (await exportarPlanilha(g, c, PER)).arrayBuffer());
+  const g = casoMel(); g.modo = 'lite'; const c = R.calcular(g, HOJE), r = await lerPlanilha(await (await exportarPlanilha(g, c, PER, await modeloLite())).arrayBuffer());
   igual(R.calcular({ ...R.novoGrupo('x', 'lite'), ...r.dados }, HOJE).itens.map(i => i.saldo), c.itens.map(i => i.saldo));
+});
+teste('Lite acima do espaço do modelo: planilha simples, sem perder nada', async () => {
+  const g = casoLite(); g.movimentos[0].quantidade = 2000;
+  while (g.vendas.length < 520) g.vendas.push({ ...g.vendas[0], quantidade: 0.01 });
+  const c = R.calcular(g, HOJE), r = await lerPlanilha(await (await exportarPlanilha(g, c, PER, await modeloLite())).arrayBuffer());
+  igual([r.erros, r.dados.vendas.length], [[], 520]); igual(R.calcular({ ...g, ...r.dados }, HOJE).itens.map(i => i.saldo), c.itens.map(i => i.saldo));
+});
+teste('Modelo Lite: vem em branco e guarda as fórmulas ao exportar', async () => {
+  const r = await lerPlanilha(await modeloLite()); igual([r.erros, r.nome, r.versao, Object.values(r.dados).map(l => l.length)], [[], '', 'ProdSol Lite 1.0', [0, 0, 0, 0, 0, 0]]);
+  const g = casoLite(), b = await (await exportarPlanilha(g, R.calcular(g, HOJE), PER, await modeloLite())).arrayBuffer();
+  const conta = async x => { const l = await Livro.abrir(x), n = []; for (const a of l.abas) n.push((await l.folha(a.nome)).texto().split('<f').length - 1); return n; };
+  igual(await conta(b), await conta(await modeloLite()));
 });
 async function comErro(fn) { const l = await Livro.abrir(await modelo()); await fn(l); return (await l.salvar()).arrayBuffer(); }
 teste('Importar: erros dizem a aba e a linha', async () => {
