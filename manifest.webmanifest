@@ -1,6 +1,6 @@
 {
-  "name": "ProdSol: produção e estoque",
-  "short_name": "ProdSol",
+  "name": "CEPSol: produção e estoque",
+  "short_name": "CEPSol",
   "description": "Controle de produção e estoque para empreendimentos da economia solidária.",
   "lang": "pt-BR",
   "id": "./",

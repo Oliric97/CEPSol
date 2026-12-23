@@ -1,4 +1,4 @@
-# ProdSol: app de produção e estoque (Fase 1)
+# CEPSol: app de produção e estoque (Fase 1)
 
 App que se instala no celular e funciona sem internet. Os dados ficam só no aparelho.
 
@@ -37,10 +37,11 @@ Com o servidor aberto, entre em <http://localhost:8123/testes.html>. Os testes c
 | `js/relatorio.js` | Relatório em PDF |
 | `js/backup.js`, `js/banco.js` | Backup, dados no aparelho e senha |
 | `js/app.js`, `js/ui.js` | Telas e formulários |
-| `modelos/completo.xlsx` | Planilha em branco usada na exportação |
+| `modelos/completo.xlsx`, `modelos/lite.xlsx` | Planilhas em branco usadas na exportação |
 
 ## Limites
 
 - A senha impede que outra pessoa abra o app, mas os dados no aparelho não são criptografados. O arquivo de backup também pode ser lido por quem o tiver.
-- A planilha exportada aceita até 100 itens, 996 vendas, 996 entradas e saídas, 996 lotes e 496 pedidos.
+- A planilha Completa exportada aceita até 100 itens, 996 vendas, 996 entradas e saídas, 996 lotes e 496 pedidos.
+- O modelo Lite tem espaço para 40 itens, 400 entradas e saídas, 500 vendas e 200 pedidos. Acima disso, o app exporta uma planilha Lite mais simples, sem os logos, que também pode ser importada.
 - Mudar uma receita muda também a conta das produções antigas, como na planilha.
